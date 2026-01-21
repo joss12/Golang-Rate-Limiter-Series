@@ -1,0 +1,77 @@
+Run the rate limiter
+
+go run main.go
+
+# Test 1: Single request (should succeed)
+curl -i http://localhost:8082/api/resource
+
+# Test 2: Rapid fire 15 requests
+for i in {1..15}; do
+  echo "Request $i:"
+  curl -i http://localhost:8082/api/resource 2>/dev/null | head -n 1
+  sleep 0.1
+done
+
+check the Database
+sqlite3 rate_limits.db "SELECT * FROM rate_limits;"
+
+
+# Test heavy endpoint (should fail after 3 requests)
+for i in {1..5}; do
+  echo "Heavy Request $i:"
+  curl -s http://localhost:8082/api/heavy | head -c 50
+  echo
+done
+
+echo -e "\n---\n"
+
+# Test light endpoint (should handle 50)
+for i in {1..10}; do
+  echo "Light Request $i:"
+  curl -s http://localhost:8082/api/light | head -c 50
+  echo
+done
+
+Check Status:
+curl http://localhost:8082/admin/status | jq
+
+
+Test 1: Heavy Endpoint (3 req/min limit)
+echo "=== Testing /api/heavy (3 req/min) ==="
+for i in {1..5}; do
+  echo "Request $i:"
+  curl -i http://localhost:8082/api/heavy 2>/dev/null | grep -E "HTTP|X-RateLimit|Heavy"
+  sleep 0.2
+done
+
+Test 2: Light Endpoint (50 req/min limit)
+echo -e "\n=== Testing /api/light (50 req/min) ==="
+for i in {1..10}; do
+  echo "Request $i:"
+  curl -i http://localhost:8082/api/light 2>/dev/null | grep -E "HTTP|X-RateLimit-Remaining"
+  sleep 0.1
+done
+
+
+Test 3: Check status
+echo -e "\n=== Checking Status ==="
+curl -s http://localhost:8082/admin/status | jq
+
+
+Test 4: Reset and Verify
+echo -e "\n=== Resetting Limits ==="
+curl -s http://localhost:8082/admin/reset | jq
+
+echo -e "\n=== Testing Heavy Again (should work now) ==="
+curl -i http://localhost:8082/api/heavy 2>/dev/null | grep -E "HTTP|Heavy"
+
+
+
+Test 5: Database Verification
+echo -e "\n=== Checking Database ===" 
+sqlite3 rate_limits.db "SELECT client_id, tokens, datetime(last_refill, 'unixepoch') as last_refill FROM rate_limits;"
+```
+
+For testing the test_all.sh file
+chmod +x test_all.sh
+./test_all.sh
